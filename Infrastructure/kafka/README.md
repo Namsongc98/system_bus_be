@@ -64,5 +64,6 @@ docker exec broker1 kafka-consumer-groups --bootstrap-server broker1:29092 --des
 
 ## Production
 
-`../docker-compose.prod.override.yml`: mỗi broker `mem_limit: 700m`, heap 400m; kafka-ui tắt
-(bật khi cần: `--profile debug`).
+`docker-compose.prod.yml` (cùng thư mục, include từ `../docker-compose.prod.yml`): mỗi broker `mem_limit: 1g`,
+heap 512m (dev trong file gốc: 640m / heap 384m), cổng 9092-9094 chỉ `127.0.0.1`, topic tự tạo RF=3 +
+`min.insync.replicas=2`; kafka-ui tắt (bật khi cần: `--profile debug`).

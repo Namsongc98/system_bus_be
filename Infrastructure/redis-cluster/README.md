@@ -75,5 +75,7 @@ docker compose up -d
 
 ## Production
 
-`../docker-compose.prod.override.yml`: mỗi node `mem_limit: 150m`. Redis chạy không mật khẩu
-(`--protected-mode no`) — chỉ an toàn khi cổng 7001-7006 không mở ra Internet.
+`docker-compose.prod.yml` (cùng thư mục, include từ `../docker-compose.prod.yml`): mỗi node `mem_limit: 256m`,
+cổng client chỉ `127.0.0.1:7001-7006`, không publish cổng bus 17001-17006, healthcheck `redis-cli ping` (chỉ báo
+node sống, không báo cluster đã tạo). Redis chạy không mật khẩu (`--protected-mode no`) — chỉ an toàn khi cổng
+7001-7006 không mở ra Internet.

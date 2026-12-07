@@ -2,8 +2,9 @@
 # Kong (../kong) da lam viec do roi. Tranh 2 lop proxy trung chuc nang.
 # Kong nam trong compose file rieng (../kong/docker-compose.yml) nhung cung
 # ticket-system-network nen NGINX goi duoc qua ten service "kong".
-# Thu tu start: kong PHAI len truoc nginx (xem DEPLOYMENT.md), khong dung
-# depends_on vi khac compose file.
+# Thu tu start: kong PHAI len truoc nginx (xem DEPLOYMENT.md). File nay khong dung
+# depends_on (kong o compose khac); prod (../docker-compose.prod.yml + ./docker-compose.prod.yml)
+# co depends_on kong service_healthy.
 #
 # Luồng prod: Internet :443 (HTTPS) → tls-proxy (giải mã) → http://kong:8000 → BE (../app).
 # Chỉ dùng trên VM production có tên miền; dev local không cần file này (FE gọi thẳng Kong :8000).
@@ -28,8 +29,10 @@ services:
     volumes:
       - ./certbot/conf:/etc/letsencrypt  # ghi chứng chỉ (nginx đọc cùng thư mục, :ro)
       - ./certbot/www:/var/www/certbot   # ghi file thử thách ACME
-    entrypoint: "true"   # container nay khong tu chay gi ca, chi dung de goi 'docker compose run certbot ...'
-                         # vd: docker compose run --rm certbot certonly --webroot -w /var/www/certbot -d <domain>
+    entrypoint: "true"   # container nay khong tu chay gi ca, chi dung de goi 'docker compose run ...'
+                         # `run` giu entrypoint "true" → phai them --entrypoint certbot, vd:
+                         # docker compose run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot -d <domain>
+                         # (prod: ./docker-compose.prod.yml dat entrypoint certbot + profile tools)
 
 networks:
   ticket-system-network:

@@ -2,6 +2,7 @@
 # Chạy (trong thư mục này, sau khi đã có ticket-system-network):
 #   docker compose --env-file ../../.env --env-file ../../.env.minio up -d                        # server
 #   docker compose --env-file ../../.env --env-file ../../.env.minio --profile init run --rm minio-init   # 1 lần: bucket + user app
+#   (key app MINIO_ACCESS_KEY / MINIO_SECRET_KEY / MINIO_BUCKET nằm trong ../../.env)
 # `--env-file` chỉ dùng để thay ${...} bên dưới — container chỉ nhận đúng các biến được khai báo,
 # không nhận cả file (khác `env_file:` ở ../app, nơi BE cần nhiều biến).
 # MINIO_ROOT_USER / MINIO_ROOT_PASSWORD nằm RIÊNG trong ticket-system/.env.minio (git-ignore theo `.env.*`):

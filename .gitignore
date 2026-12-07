@@ -42,3 +42,6 @@ build/
 .env
 .env.*
 !.env.example
+
+### TLS runtime data (Let's Encrypt cert, private key, account key — tạo trên VM khi chạy certbot) ###
+Infrastructure/tls/certbot/

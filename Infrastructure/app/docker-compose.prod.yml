@@ -1,0 +1,65 @@
+# Phần khác của prod cho app/ — chỉ dùng qua ../docker-compose.prod.yml (include), không chạy riêng.
+# VM chỉ pull image CI đã build (không build tại chỗ). depends_on trỏ sang service của các nhóm khác:
+# hợp lệ vì include gộp tất cả vào 1 project `system-bus`.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-app-prod: &app-prod                  # phần chung của 2 service (build: !reset đặt ở từng service: tag không có tác dụng trong anchor)
+  mem_limit: 1g
+  stop_grace_period: 50s               # Kafka listener dừng trước (~10s) + web graceful (≤ 30s/phase) + đóng context; xấu nhất 2 phase × 30s vượt 50s
+  logging: *logging
+  # depends_on khai báo ở từng service (2 danh sách khác nhau); key trong service thay hẳn key của anchor
+
+services:
+  booking-service:
+    <<: *app-prod
+    build: !reset null                 # bỏ build: của file gốc → `up` không build trên VM, chỉ pull
+    # tag theo SHA do CI đặt (task 6.3/6.5); owner GHCR phải viết thường
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:?thiếu GITHUB_REPOSITORY_OWNER trong ticket-system/.env}/ticket-system-booking_ticket:${IMAGE_TAG:-latest}
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70"   # heap = 70% mem_limit; đổi mem_limit là đủ, không sửa -Xmx
+    depends_on:                        # như anchor + manage-revenue-ticket: booking không chạy Flyway (ddl-auto=validate)
+      mysql: { condition: service_healthy }
+      broker1: { condition: service_healthy }
+      broker2: { condition: service_healthy }
+      broker3: { condition: service_healthy }
+      redis-node-1: { condition: service_healthy }
+      redis-node-2: { condition: service_healthy }
+      redis-node-3: { condition: service_healthy }
+      redis-node-4: { condition: service_healthy }
+      redis-node-5: { condition: service_healthy }
+      redis-node-6: { condition: service_healthy }
+      manage-revenue-ticket: { condition: service_healthy }   # readiness UP = Flyway đã tạo schema booking cần validate
+    healthcheck:
+      # readiness = readinessState + db + redis (application.properties), cùng path Kong dùng
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  manage-revenue-ticket:
+    <<: *app-prod
+    build: !reset null
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:?thiếu GITHUB_REPOSITORY_OWNER trong ticket-system/.env}/ticket-system-manage-revenue-ticket:${IMAGE_TAG:-latest}
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70"
+    depends_on:                        # như booking-service + minio (avatar)
+      mysql: { condition: service_healthy }
+      broker1: { condition: service_healthy }
+      broker2: { condition: service_healthy }
+      broker3: { condition: service_healthy }
+      redis-node-1: { condition: service_healthy }
+      redis-node-2: { condition: service_healthy }
+      redis-node-3: { condition: service_healthy }
+      redis-node-4: { condition: service_healthy }
+      redis-node-5: { condition: service_healthy }
+      redis-node-6: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s

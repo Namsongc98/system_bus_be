@@ -1,0 +1,20 @@
+# Phần khác của prod cho kong/ — chỉ dùng qua ../docker-compose.prod.yml (include), không chạy riêng.
+# Prod luôn dùng kong.yml (BE chạy container), không ghép docker-compose.dev.yml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  kong:
+    environment:
+      # Admin API không xác thực: chỉ nghe loopback TRONG container. File gốc nghe 0.0.0.0 → mọi container cùng
+      # ticket-system-network (nginx, minio, app) gọi được kong:8001 và thay cả cấu hình (POST /config).
+      # Xem từ VM: docker run --rm --network container:kong-gateway curlimages/curl:8.11.1 -s http://127.0.0.1:8001/upstreams/revenue-upstream/health
+      KONG_ADMIN_LISTEN: "127.0.0.1:8001"
+      # Kong Manager (GUI) mặc định nghe 0.0.0.0:8002 + 8445 → mọi container cùng mạng mở được. Prod không dùng.
+      KONG_ADMIN_GUI_LISTEN: "off"
+    ports: !override
+      - "127.0.0.1:8000:8000"          # proxy: chỉ loopback; Internet vào qua nginx (tls/) → kong:8000 trong mạng Docker
+                                       # không publish 8001: Admin API chỉ còn trong container (dòng trên)
+    mem_limit: 512m
+    logging: *logging

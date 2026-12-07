@@ -26,7 +26,7 @@ spec:
             httpGet: { path: /actuator/health, port: 8081 }
             initialDelaySeconds: 15      # chờ Spring khởi động trước khi probe lần đầu
           resources:
-            limits: { memory: "500Mi" }  # vượt → Pod bị kill OOM (như mem_limit trong docker-compose.prod.override.yml)
+            limits: { memory: "500Mi" }  # vượt → Pod bị kill OOM (như mem_limit trong ../app/docker-compose.prod.yml; prod Compose dùng 1g)
 ---
 # Service: địa chỉ ổn định trong cluster (booking-replica-svc:80) trỏ tới các Pod có nhãn app=booking-replica
 apiVersion: v1

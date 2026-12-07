@@ -1,0 +1,20 @@
+# Phần khác của prod cho tls/ — chỉ dùng qua ../docker-compose.prod.yml (include), không chạy riêng.
+# nginx là service DUY NHẤT publish cổng ra Internet (80, 443 — khai báo ở file gốc).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  nginx:
+    mem_limit: 128m
+    logging: *logging
+    depends_on:
+      kong: { condition: service_healthy }   # proxy_pass http://kong:8000 — Kong lên trước
+
+  certbot:
+    # Container chạy 1 lần rồi thoát → không có profile thì `up -d --wait` cả stack báo lỗi
+    # "container certbot exited (0)". Chỉ gọi tay bằng `run` (run tự bật profile).
+    profiles: ["tools"]
+    # File gốc đặt entrypoint "true" (để `up` không làm gì) → `run --rm certbot certonly …` chỉ chạy `true`.
+    # Đã có profile nên prod dùng thẳng certbot: `$P run --rm -p 80:80 certbot certonly --standalone …`.
+    entrypoint: ["certbot"]

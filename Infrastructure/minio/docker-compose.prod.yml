@@ -1,0 +1,6 @@
+# Phần khác của prod cho minio/ — chỉ dùng qua ../docker-compose.prod.yml (include), không chạy riêng.
+# Cổng đã chỉ loopback, đã có healthcheck/log/restart ở file gốc. Image pin digest qua MINIO_IMAGE /
+# MINIO_MC_IMAGE trong .env prod (file gốc đọc sẵn 2 biến này).
+services:
+  minio:
+    mem_limit: 512m                    # file gốc 384m — nới theo ngân sách VM 18GB

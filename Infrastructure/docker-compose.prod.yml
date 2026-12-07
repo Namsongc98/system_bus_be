@@ -1,0 +1,47 @@
+# Production: toàn bộ hạ tầng + 2 BE + NGINX TLS trên 1 VM (VM1, 3 OCPU / 18GB).
+# Dev local KHÔNG dùng file này — vẫn `docker compose up -d` trong từng thư mục như README.md.
+#
+# Mỗi nhóm = file gốc (dùng chung với dev) + file `*/docker-compose.prod.yml` chỉ chứa phần khác của prod
+# (RAM, healthcheck, cổng chỉ loopback, log, restart). `include:` giữ thư mục của từng nhóm, nên đường
+# dẫn tương đối (./kong.yml, ./data/node-N, ./nginx.conf) resolve đúng — khác cách ghép `-f` cũ (H1).
+# Cần Docker Compose ≥ 2.24 (`include` với `path` là list, tag `!override` / `!reset`).
+#
+# Trước lần chạy đầu trên VM (1 lần): tạo 3 mạng. Khi include chung, khai báo `external` trong app/
+# thắng khai báo tạo mạng của kafka/ và redis-cluster/ → Compose không tự tạo 2 mạng đó.
+#   docker network create ticket-system-network
+#   docker network create kafka_kafka-net
+#   docker network create --subnet 172.30.0.0/16 redis-cluster-net    # subnet khớp IP cố định của Redis
+#
+# Chạy (trong thư mục này). `--env-file` chỉ để thay ${...}. 2 file secret (không commit, chmod 600):
+#   ../.env (BE + key app MinIO + biến deploy; app/ nạp bằng env_file), ../.env.minio (root key MinIO, chỉ minio/ đọc).
+#   P="docker compose -f docker-compose.prod.yml --env-file ../.env --env-file ../.env.minio"
+# Lần đầu trên VM mới — đúng thứ tự (app readiness cần Redis cluster + schema Flyway; nginx cần cert):
+#   $P up -d --wait mysql broker1 broker2 broker3 redis-node-1 redis-node-2 redis-node-3 redis-node-4 redis-node-5 redis-node-6 minio kong
+#   tạo Redis cluster 1 lần (redis-cluster/README.md), rồi: $P --profile init run --rm minio-init
+#   $P up -d --wait booking-service manage-revenue-ticket      # booking chờ manage-revenue (Flyway) healthy
+#   xin cert lần đầu khi nginx CHƯA chạy (cổng 80 còn trống; nginx không lên được khi chưa có cert):
+#     $P run --rm -p 80:80 certbot certonly --standalone -d api.<domain> -m <email> --agree-tos --non-interactive
+#     (certbot ở profile tools, prod đặt entrypoint certbot; trước đó đổi your-domain.com ở cả 4 chỗ trong
+#      tls/nginx.conf thành đúng api.<domain> dùng ở -d — task 6.4)
+#   Không để file .env trong thư mục nhóm (vd. minio/.env): include tự nạp .env của từng thư mục để thay ${...},
+#   có thể lấp biến thiếu ở ../.env.minio và vượt kiểm tra `:?` — trên VM chỉ dùng ../.env và ../.env.minio.
+#   $P up -d --wait                                            # bật cả nginx; các lần sau chỉ cần lệnh này
+# Gia hạn (nginx đang chạy, cron ở task 6.4):
+#   $P run --rm certbot renew --webroot -w /var/www/certbot && docker exec tls-proxy nginx -s reload
+# Debug: $P --profile debug up -d kafka-ui
+# Admin API Kong chỉ trong container (kong/docker-compose.prod.yml):
+#   docker run --rm --network container:kong-gateway curlimages/curl:8.11.1 -s http://127.0.0.1:8001/upstreams/revenue-upstream/health
+#
+# Biến bắt buộc trong ticket-system/.env (tên biến: .claude/references/backend/environment-variable-names.md):
+#   DB_PASSWORD (= mật khẩu root MySQL), GITHUB_REPOSITORY_OWNER (chữ thường); tuỳ chọn IMAGE_TAG (mặc định latest),
+#   MINIO_IMAGE / MINIO_MC_IMAGE (pin digest: docker buildx imagetools inspect pgsty/minio:<tag>).
+name: system-bus
+
+include:
+  - path: [mysql/docker-compose.yml, mysql/docker-compose.prod.yml]
+  - path: [kafka/docker-compose.yml, kafka/docker-compose.prod.yml]
+  - path: [redis-cluster/docker-compose.yml, redis-cluster/docker-compose.prod.yml]
+  - path: [minio/docker-compose.yml, minio/docker-compose.prod.yml]
+  - path: [kong/docker-compose.yml, kong/docker-compose.prod.yml]
+  - path: [app/docker-compose.yml, app/docker-compose.prod.yml]
+  - path: [tls/docker-compose.yml, tls/docker-compose.prod.yml]

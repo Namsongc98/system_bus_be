@@ -1,8 +1,10 @@
 # MinIO — object storage (avatar, file upload)
 
-S3-compatible storage cho BE. Biến cấu hình: `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`
-(`application.properties` của `manage-revenue-ticket`) — nằm trong `ticket-system/.env` (không commit), tuỳ chọn
-`MINIO_IMAGE`, `MINIO_MC_IMAGE` cũng ở đó.
+S3-compatible storage cho BE. Biến cấu hình (`application.properties` của `manage-revenue-ticket`):
+`MINIO_URL`, key app `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` — tất cả trong `ticket-system/.env`
+(không commit, `chmod 600`; container ghi đè `MINIO_URL` bằng `http://minio:9000`). `../app/` nạp `.env` vào cả 2 BE,
+nên `booking-container` (không dùng MinIO) ghi đè `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` thành rỗng — chỉ
+`manage-revenue-ticket` có key thật (B38 c, task 6.1). Tuỳ chọn `MINIO_IMAGE`, `MINIO_MC_IMAGE` cũng ở `.env`.
 
 **`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` nằm RIÊNG trong `ticket-system/.env.minio`** (không commit, git-ignore
 theo `.env.*`, `chmod 600`). Lý do: `../app/docker-compose.yml` nạp **cả** `ticket-system/.env` vào container BE
@@ -21,7 +23,7 @@ Biến bắt buộc:
 | Biến | Kiểm tra ở đâu | Thiếu thì |
 |---|---|---|
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (`.env.minio`) | compose (`${VAR:?}` ở cả `minio` và `minio-init`) | mọi lệnh `docker compose` báo lỗi ngay — nếu không chặn, MinIO lặng lẽ chạy với `minioadmin/minioadmin` |
-| `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | shell trong `minio-init` | chỉ `minio-init` báo lỗi; `up -d` server vẫn chạy (compose chỉ cảnh báo biến rỗng) |
+| `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` (`.env`) | shell trong `minio-init` | chỉ `minio-init` báo lỗi; `up -d` server vẫn chạy (compose chỉ cảnh báo biến rỗng) |
 
 Không đặt `${VAR:?}` cho biến của `minio-init` ở cấp compose: compose nội suy cả file, kể cả service thuộc
 profile chưa bật, nên sẽ chặn luôn `up -d` của server.
@@ -52,4 +54,4 @@ docker ps --filter name=minio        # STATUS phải có (healthy)
 - Trả file cho trình duyệt: **đã chốt ở 4.1a** — BE stream file qua `GET /api/profile/avatar` (có JWT), không
   presigned URL, MinIO không public. Hợp đồng API: `.claude/references/backend/api/profile-avatar/endpoints.md`.
 - Dự phòng: Garage hoặc SeaweedFS (S3-compatible, có image ARM64). BE dùng API S3 chuẩn thì chỉ đổi URL + key.
-- Backup: volume `minio_minio-data` nằm trên VM → đưa vào job backup cùng MySQL (`mc mirror` ra storage ngoài VM).
+- Backup: volume `minio_minio-data` (prod: `system-bus_minio-data`) nằm trên VM → đưa vào job backup cùng MySQL (`mc mirror` ra storage ngoài VM).

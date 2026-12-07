@@ -1,6 +1,8 @@
 # Build context is ticket-system/ — keep secrets, build output and runtime data out of it.
 .env
 .env.*
+**/.env
+**/.env.*
 **/target/
 Infrastructure/
 review/

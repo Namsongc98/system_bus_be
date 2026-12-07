@@ -26,6 +26,13 @@ services:
       # Trong container: dùng thẳng IP 172.x mà cluster announce, không đổi sang 127.0.0.1
       APP_REDIS_MAP_DOCKER_IPS_TO_LOCALHOST: "false"
       MINIO_URL: http://minio:9000     # container minio (../minio) trên ticket-system-network; .env giữ bản localhost:9010 cho IntelliJ
+      # B38 c: booking không dùng MinIO nhưng env_file nạp cả .env (có key app MinIO) → ghi đè thành rỗng
+      # (environment thắng env_file). Chỉ manage-revenue-ticket giữ key thật.
+      MINIO_ACCESS_KEY: ""
+      MINIO_SECRET_KEY: ""
+      # Root key MinIO chỉ ở .env.minio; nếu lỡ còn sót trong .env thì cũng không vào app (4.1a R4)
+      MINIO_ROOT_USER: ""
+      MINIO_ROOT_PASSWORD: ""
     networks:                          # moi mang cho phep phan giai ten container cua nhom tuong ung
       - ticket-system-network          # → Kong goi vao duoc; BE goi mysql-ticket-system
       - redis-cluster-net              # → redis-1..6 va IP 172.30.0.11-16 cluster announce
@@ -39,7 +46,7 @@ services:
     container_name: manage-revenue-ticket   # = target cua revenue-upstream trong kong.yml (manage-revenue-ticket:8082)
     restart: unless-stopped
     env_file:
-      - ../../.env
+      - ../../.env                     # 1 file duy nhất cho BE, gồm cả key app MinIO (service này dùng cho avatar)
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql-ticket-system:3306/quan-ly-ban-hang
@@ -49,6 +56,9 @@ services:
       # Trong container: dùng thẳng IP 172.x mà cluster announce, không đổi sang 127.0.0.1
       APP_REDIS_MAP_DOCKER_IPS_TO_LOCALHOST: "false"
       MINIO_URL: http://minio:9000     # container minio (../minio) trên ticket-system-network; .env giữ bản localhost:9010 cho IntelliJ
+      # Root key MinIO chỉ ở .env.minio; nếu lỡ còn sót trong .env thì cũng không vào app (4.1a R4)
+      MINIO_ROOT_USER: ""
+      MINIO_ROOT_PASSWORD: ""
     networks:
       - ticket-system-network
       - redis-cluster-net

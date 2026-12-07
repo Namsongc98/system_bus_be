@@ -1,0 +1,63 @@
+# Phần khác của prod cho kafka/ — chỉ dùng qua ../docker-compose.prod.yml (include), không chạy riêng.
+# Ghi đè giới hạn RAM nhỏ của dev (file gốc: 640m / heap 384m).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-broker-prod: &broker-prod            # phần chung của 3 broker
+  mem_limit: 1g
+  restart: unless-stopped
+  logging: *logging
+
+x-broker-env: &broker-env
+  KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"   # heap cố định trong trần 1g; phần còn lại cho page cache, off-heap
+  # Topic tự tạo (order-events: không có NewTopic, admin.auto-create=false) mặc định RF=1 → mất 1 broker là dừng đặt vé.
+  # Chỉ áp cho topic tạo SAU khi đặt (VM mới). Số partition giữ mặc định 1 (đổi ảnh hưởng thứ tự event — để task sau).
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+  KAFKA_MIN_INSYNC_REPLICAS: 2         # acks=all cần 2/3 bản → chịu được 1 broker chết
+
+services:
+  broker1:
+    <<: *broker-prod
+    ports: !override
+      - "127.0.0.1:9092:9092"          # listener cho host: chỉ loopback (debug trên VM / SSH tunnel)
+    environment: *broker-env
+    healthcheck:
+      # Broker trả lời API qua listener nội bộ = đã sẵn sàng nhận client.
+      # CLI là JVM dùng KAFKA_HEAP_OPTS của container → ép heap nhỏ, không tạo thêm JVM 512m trong cùng trần 1g.
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m kafka-broker-api-versions --bootstrap-server broker1:29092 > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  broker2:
+    <<: *broker-prod
+    ports: !override
+      - "127.0.0.1:9093:9093"
+    environment: *broker-env
+    healthcheck:
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m kafka-broker-api-versions --bootstrap-server broker2:29092 > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  broker3:
+    <<: *broker-prod
+    ports: !override
+      - "127.0.0.1:9094:9094"
+    environment: *broker-env
+    healthcheck:
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m kafka-broker-api-versions --bootstrap-server broker3:29092 > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  kafka-ui:
+    profiles: ["debug"]                # tắt mặc định; bật: --profile debug up -d kafka-ui
+    ports: !override
+      - "127.0.0.1:9000:8080"          # mở bằng SSH tunnel: ssh -L 9000:127.0.0.1:9000 vm1
+    mem_limit: 512m
+    logging: *logging

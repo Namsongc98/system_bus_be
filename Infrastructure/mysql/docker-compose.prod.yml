@@ -1,0 +1,32 @@
+# Phần khác của prod cho mysql/ — chỉ dùng qua ../docker-compose.prod.yml (include), không chạy riêng.
+x-logging: &logging                    # xoay vòng log: tối đa 3 file × 10MB
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  mysql:
+    environment:
+      # Prod không dùng mật khẩu dev trong file gốc: lấy từ DB_PASSWORD (.env, qua --env-file) — BE dùng cùng biến
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?thiếu DB_PASSWORD trong ticket-system/.env}
+    command: !override                 # thay toàn bộ giới hạn nhỏ của dev
+      - --innodb-buffer-pool-size=768M # cache dữ liệu InnoDB, ~1/2 mem_limit
+      - --performance-schema=OFF       # tiết kiệm ~200-400MB RAM, không dùng tới
+      - --max-connections=150          # dư cho pool Hikari của 2 service
+    ports: !override
+      - "127.0.0.1:3306:3306"          # chỉ loopback: vào từ VM / SSH tunnel, không public
+    volumes:
+      - mysql-data:/var/lib/mysql      # volume có tên → `down` rồi `up` vẫn giữ DB (file gốc dùng volume ẩn danh)
+    mem_limit: 1536m
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      # TCP 127.0.0.1: không báo healthy khi server tạm của bước init còn chạy (chỉ socket).
+      # `ping` trả OK cả khi sai/thiếu mật khẩu → không cần đưa secret vào lệnh.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  mysql-data:                          # tên thật: system-bus_mysql-data (backup ở task 6.4)

@@ -51,15 +51,11 @@ jobs:
           host: ${{ secrets.VM1_HOST }}
           username: ${{ secrets.VM1_USER }}
           key: ${{ secrets.VM1_SSH_KEY }}
+          # Compose prod 1 file (include:), xem Infrastructure/docker-compose.prod.yml.
+          # Tag SHA, smoke test, rollback: task 6.3 / 6.5.
           script: |
+            set -e
             cd ~/System_bus/ticket-system/Infrastructure
-            docker compose -f app/docker-compose.yml -f docker-compose.prod.override.yml pull booking-service manage-revenue-ticket
-            docker compose \
-              -f mysql/docker-compose.yml \
-              -f kafka/docker-compose.yml \
-              -f kong/docker-compose.yml \
-              -f redis-cluster/docker-compose.yml \
-              -f app/docker-compose.yml \
-              -f tls/docker-compose.yml \
-              -f docker-compose.prod.override.yml \
-              up -d
+            P="docker compose -f docker-compose.prod.yml --env-file ../.env --env-file ../.env.minio"
+            $P pull booking-service manage-revenue-ticket
+            $P up -d --wait --wait-timeout 180 booking-service manage-revenue-ticket

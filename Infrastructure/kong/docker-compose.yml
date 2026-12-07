@@ -7,7 +7,9 @@ services:
     image: kong:3.9                    # Kong 3.9 OSS
     container_name: kong-gateway       # tên cố định để docker exec/logs; không liên quan target BE
     restart: unless-stopped            # tự chạy lại khi Docker khởi động, trừ khi đã stop tay
+    mem_limit: 512m                        # Kong không cần nhiều RAM, tránh chiếm hết host
     environment:
+      KONG_NGINX_WORKER_PROCESSES: "1"  # Kong không cần nhiều worker, tránh chiếm hết host
       KONG_DATABASE: "off"             # DB-less: không dùng Postgres, toàn bộ cấu hình nằm trong 1 file YAML
       KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml   # file YAML đó — đường dẫn TRONG container, được mount ở `volumes` bên dưới
       KONG_PROXY_ACCESS_LOG: /dev/stdout            # log request qua proxy → `docker logs kong-gateway`

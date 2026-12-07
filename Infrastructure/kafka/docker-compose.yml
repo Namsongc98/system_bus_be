@@ -13,8 +13,9 @@ services:
     hostname: broker1
     ports:
       - "9092:9092"                      # chỉ publish listener PLAINTEXT_HOST cho máy host (IntelliJ); 29092/29093 chỉ trong mạng Docker
+    mem_limit: 640m
     environment:
-
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
       KAFKA_NODE_ID: 1                   # id duy nhất trong cluster (broker2 = 2, broker3 = 3)
       KAFKA_PROCESS_ROLES: broker,controller   # KRaft: node vừa lưu dữ liệu vừa tham gia bầu leader
 
@@ -55,8 +56,9 @@ services:
     hostname: broker2
     ports:
       - "9093:9093"
+    mem_limit: 640m
     environment:
-
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
       KAFKA_NODE_ID: 2
       KAFKA_PROCESS_ROLES: broker,controller
 
@@ -90,8 +92,9 @@ services:
     hostname: broker3
     ports:
       - "9094:9094"
+    mem_limit: 640m
     environment:
-
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
       KAFKA_NODE_ID: 3
       KAFKA_PROCESS_ROLES: broker,controller
 
@@ -136,7 +139,7 @@ services:
 
     networks:
       - kafka-net
-    # Prod: tắt bằng profiles ["debug"] trong ../docker-compose.prod.override.yml
+    # Prod: tắt bằng profiles ["debug"] trong ./docker-compose.prod.yml
 
 
 volumes:                                 # volume có tên, Docker đặt tên thật kafka_broker1-data… (xoá: down -v)

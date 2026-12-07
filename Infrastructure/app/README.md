@@ -11,6 +11,8 @@ Tổng quan hạ tầng: [../README.md](../README.md)
 1. MySQL, Kafka, Redis Cluster đang chạy; Kong chạy **chế độ container** (`cd ../kong && docker compose up -d --force-recreate`).
 2. File `ticket-system/.env` có đủ secret (tên biến: `.claude/references/backend/environment-variable-names.md`),
    `chmod 600`. Không commit, không dán nội dung vào chat.
+   Key app MinIO (`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`) cũng nằm trong `.env`; `booking-service`
+   ghi đè 2 key thành rỗng trong compose (B38 c) nên chỉ `manage-revenue-ticket` có key thật.
 3. BE trong IntelliJ đã tắt (không chạy song song).
 
 ## Chạy
@@ -45,7 +47,7 @@ Container **không publish cổng** — chỉ Kong gọi vào.
 ```bash
 docker run --rm --network ticket-system-network curlimages/curl -s \
   http://manage-revenue-ticket:8082/actuator/health/readiness        # {"status":"UP"}
-curl -s http://127.0.0.1:8001/upstreams/revenue-upstream/health       # HEALTHY
+curl -s http://127.0.0.1:8001/upstreams/revenue-upstream/health       # HEALTHY (dev; prod: xem ../README.md mục Production)
 ```
 
 ## Lỗi thường gặp
@@ -60,6 +62,9 @@ curl -s http://127.0.0.1:8001/upstreams/revenue-upstream/health       # HEALTHY
 
 ## Production
 
-`../docker-compose.prod.override.yml`: mỗi service `mem_limit: 500m`, heap `-Xmx350m`. Image do CI
-build và push lên `ghcr.io/<owner>/ticket-system-<service>:latest` khi push nhánh `main`.
-Tồn đọng (B27): chưa có `depends_on`, CI không kiểm compose/Kong, chưa có test cho `booking_ticket`.
+`docker-compose.prod.yml` (cùng thư mục, include từ `../docker-compose.prod.yml`): mỗi service `mem_limit: 1g`,
+`JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=70`, không build (chỉ pull `ghcr.io/${GITHUB_REPOSITORY_OWNER}/…:${IMAGE_TAG:-latest}`),
+healthcheck `/actuator/health/readiness`, `depends_on` hạ tầng `service_healthy` (booking chờ thêm manage-revenue vì
+chỉ manage-revenue chạy Flyway), `stop_grace_period: 50s`. Image do CI build và push khi push nhánh `main`.
+Key app MinIO ở `ticket-system/.env`; `booking-service` ghi đè thành rỗng, chỉ `manage-revenue-ticket` dùng.
+Tồn đọng (B27): dev chưa có `depends_on`, CI không kiểm compose/Kong, chưa có test cho `booking_ticket`.

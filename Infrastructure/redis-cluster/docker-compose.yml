@@ -6,7 +6,7 @@
 #   - BE trong IntelliJ / mvn:     172.30.0.11:7001… trong application.properties; RedisConfig đổi 172.x → 127.0.0.1
 #                                  (app.redis.map-docker-ips-to-localhost=true) và đi qua cổng publish 7001–7006
 services:
-  redis-node-1:                          # tên service (dùng trong ../docker-compose.prod.override.yml)
+  redis-node-1:                          # tên service (dùng trong ./docker-compose.prod.yml và depends_on của ../app/docker-compose.prod.yml)
     image: redis:7-alpine
     container_name: redis-1              # tên container = hostname trên redis-cluster-net (seed node của ../app)
     restart: always                      # tự chạy lại cả khi đã stop tay rồi Docker khởi động lại

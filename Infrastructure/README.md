@@ -13,7 +13,7 @@ file này là tổng quan: các thành phần nối với nhau thế nào, chạ
 | `app/` | 2 service Spring Boot chạy bằng container | [app/README.md](app/README.md) |
 | `tls/` | NGINX + Let's Encrypt trước Kong (chỉ prod) | [tls/README.md](tls/README.md) |
 | `k8s-sandbox/` | Bài tập Kubernetes (k3s, VM riêng) | [k8s-sandbox/README.md](k8s-sandbox/README.md) |
-| `docker-compose.prod.override.yml` | Giới hạn RAM trên VM prod 6GB | mục [Production](#production) bên dưới |
+| `docker-compose.prod.yml` + `*/docker-compose.prod.yml` | Compose production (VM1 18GB): `include:` từng nhóm + phần khác của prod | mục [Production](#production) bên dưới |
 
 ## Sơ đồ
 
@@ -70,7 +70,7 @@ Chạy cả hai cùng lúc: 2 bản BE tranh chung Redis và Kafka consumer grou
 | Cổng | Thành phần |
 |---|---|
 | 8000 | Kong proxy (FE gọi) |
-| 127.0.0.1:8001 | Kong Admin API (chỉ máy local) |
+| 127.0.0.1:8001 | Kong Admin API (chỉ máy local; prod: không publish, chỉ trong container — xem [Production](#production)). Kong Manager 8002/8445: prod tắt |
 | 8081 / 8082 | BE trong IntelliJ (container BE không publish cổng) |
 | 3306 | MySQL |
 | 9092 / 9093 / 9094 | Kafka (listener cho host) |
@@ -103,20 +103,43 @@ Các lỗi hạ tầng đã gặp và cách sửa: `.claude/docs/plan/screen-fea
 
 ## Production
 
-VM 6GB chạy toàn bộ bằng Docker (chế độ container) + `tls/`. Ghép giới hạn RAM bằng `-f`:
+VM1 (3 OCPU / 18GB) chạy toàn bộ bằng Docker (chế độ container) + `tls/`, bằng **một** file gốc
+`docker-compose.prod.yml` (Compose ≥ 2.24). Mỗi nhóm được include dạng `path: [<nhóm>/docker-compose.yml,
+<nhóm>/docker-compose.prod.yml]`: file gốc dùng chung với dev, file `.prod.yml` chỉ chứa phần khác của prod
+và giữ đúng thư mục nhóm cho đường dẫn tương đối.
+
+| Prod khác dev ở | Chi tiết |
+|---|---|
+| Cổng | Chỉ `nginx` publish ra ngoài (80/443); MySQL, Kafka, Redis, Kong proxy, MinIO, kafka-ui chỉ `127.0.0.1`; không publish cổng bus Redis 17001-17006 |
+| Kong Admin API | `KONG_ADMIN_LISTEN=127.0.0.1:8001` trong container, không publish — container khác không gọi được `kong:8001`. Kong Manager (GUI 8002/8445) tắt: `KONG_ADMIN_GUI_LISTEN=off`. Xem: `docker run --rm --network container:kong-gateway curlimages/curl:8.11.1 -s http://127.0.0.1:8001/upstreams/revenue-upstream/health` |
+| RAM | `mem_limit` + heap theo ngân sách 18GB (~9.1GB trần), ghi đè giới hạn nhỏ của dev |
+| Sẵn sàng | Healthcheck mọi service chạy lâu; app `depends_on` hạ tầng `service_healthy`, booking chờ thêm manage-revenue (Flyway), nginx chờ kong |
+| App | Chỉ pull image `ghcr.io/${GITHUB_REPOSITORY_OWNER}/…:${IMAGE_TAG:-latest}` (không build), `stop_grace_period: 50s` + graceful shutdown (profile `prod`) |
+| MySQL | Mật khẩu root = `DB_PASSWORD` từ `.env`, volume có tên `system-bus_mysql-data` |
+| Kafka | Topic tự tạo RF=3, `min.insync.replicas=2`; healthcheck CLI chạy heap 64m |
+| Log, restart | `json-file` 10m × 3, `restart: unless-stopped` |
+| kafka-ui, certbot | Không chạy mặc định (profile `debug`, `tools`) |
 
 ```bash
-docker compose -f kafka/docker-compose.yml -f docker-compose.prod.override.yml up -d
+# 1 lần: 3 mạng — include chung thì Compose không tự tạo kafka_kafka-net / redis-cluster-net
+docker network create ticket-system-network
+docker network create kafka_kafka-net
+docker network create --subnet 172.30.0.0/16 redis-cluster-net
+
+P="docker compose -f docker-compose.prod.yml --env-file ../.env --env-file ../.env.minio"
+$P up -d --wait          # chỉ khi đã có Redis cluster + cert TLS; lần đầu theo thứ tự bên dưới
 ```
 
-`docker-compose.prod.override.yml` gộp theo **tên service** (`broker1`, `mysql`, `kong`,
-`redis-node-1..6`, `booking-service`, `manage-revenue-ticket`) — chỉ ghép cùng compose gốc có service
-đó. `kafka-ui` bị tắt (profile `debug`). CI (`ticket-system/.github/workflows/ci-cd.yml`) build và push
-image khi push nhánh `main`.
+Lần đầu trên VM mới phải theo thứ tự (hạ tầng → tạo Redis cluster → `minio-init` → 2 app → cert → nginx): comment
+đầu `docker-compose.prod.yml` và `DEPLOYMENT.md` (root `System_bus`) mục 1. Project prod tên `system-bus` → volume `system-bus_*`, khác volume dev
+(`kafka_*`, `minio_*`); không chạy prod và dev cùng lúc trên 1 máy (trùng `container_name`).
+CI (`ticket-system/.github/workflows/ci-cd.yml`) build và push image khi push nhánh `main`.
 
 ## Secret
 
 `app/` đọc `ticket-system/.env` (không commit). Root key MinIO (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`)
-nằm riêng ở `ticket-system/.env.minio`, chỉ `minio/` đọc — xem [minio/README.md](minio/README.md). Tên biến (không giá trị):
+nằm riêng ở `ticket-system/.env.minio`, chỉ `minio/` đọc. Key app MinIO (`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`,
+`MINIO_BUCKET`) nằm trong `ticket-system/.env`; `booking-service` ghi đè 2 key thành rỗng (`app/docker-compose.yml`,
+B38 c) nên chỉ `manage-revenue-ticket` có key thật — xem [minio/README.md](minio/README.md). Tên biến (không giá trị):
 `.claude/references/backend/environment-variable-names.md`. Tạo file, `chmod 600`, khởi động service
 cần secret từ terminal riêng.

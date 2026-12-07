@@ -7,6 +7,11 @@ services:
   mysql:
     image: mysql:8.0                   # cùng bản với Testcontainers trong test (MySQLContainer("mysql:8.0"))
     container_name: mysql-ticket-system  # = hostname trên mạng Docker; phải khớp SPRING_DATASOURCE_URL trong ../app/docker-compose.yml
+    mem_limit: 384m
+    command: >
+      --innodb-buffer-pool-size=128M
+      --performance-schema=OFF
+      --max-connections=50
     environment:
       # ⚠ Mật khẩu root hardcode trong file đã commit — chỉ chấp nhận cho DB dev local.
       #   BE đọc mật khẩu từ DB_PASSWORD (.env), phải trùng giá trị này. Prod: lấy từ biến môi trường (B29).

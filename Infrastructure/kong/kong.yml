@@ -1,33 +1,35 @@
-_format_version: "3.0"
-_transform: true
+_format_version: "3.0"   # phiên bản cú pháp file cấu hình Kong 3.x
+_transform: true         # cho Kong tự chuẩn hoá giá trị khi nạp file
+
+# Luồng: request vào :8000 → route (khớp path) → service (timeout, plugin) → upstream (pool + health) → target (container:port)
 
 # ─── Upstreams ────────────────────────────────────────────────────────────────
 # Mỗi upstream là một pool target. Thêm target mới vào đây khi scale thêm instance.
 upstreams:
-  - name: booking-upstream
-    algorithm: round-robin
+  - name: booking-upstream          # tên pool; service booking-service trỏ vào đây qua `host`
+    algorithm: round-robin          # chia lần lượt cho từng target trong pool
     healthchecks:
-      active:
+      active:                       # Kong tự gọi định kỳ vào từng target để biết target còn khoẻ
         type: http
         # readiness = readinessState + db + redis (application.properties): DB/Redis sập
         # thì Kong ngừng định tuyến. Không gồm mail. Timeout mặc định 1s quá ngắn (health đầy đủ ~2s).
-        http_path: /actuator/health/readiness
-        timeout: 5
+        http_path: /actuator/health/readiness   # gọi thẳng vào target, không đi qua route
+        timeout: 5                  # giây chờ mỗi lần kiểm
         healthy:
-          interval: 10
-          successes: 2
+          interval: 10              # target khoẻ: kiểm lại mỗi 10s
+          successes: 2              # 2 lần OK liên tiếp → đánh dấu khoẻ, nhận request lại
         unhealthy:
-          interval: 5
-          http_failures: 3
+          interval: 5               # target lỗi: kiểm dày hơn, mỗi 5s
+          http_failures: 3          # 3 lần trả mã lỗi → loại khỏi pool
           # Mặc định 0 = tắt: BE chết/treo vẫn nhận request (502/504). Bật để loại target.
-          tcp_failures: 2
-          timeouts: 3
+          tcp_failures: 2           # 2 lần không kết nối được → loại
+          timeouts: 3               # 3 lần quá thời gian → loại
     targets:
-      - target: booking-container:8081
-        weight: 100
+      - target: booking-container:8081   # tên container BE (app/docker-compose.yml) : cổng
+        weight: 100                 # tỉ trọng chia tải khi có nhiều target
       # Thêm instance thứ 2 khi scale: - target: booking-container-2:8081
 
-  - name: revenue-upstream
+  - name: revenue-upstream          # pool cho manage-revenue-ticket; cấu hình giống booking-upstream
     algorithm: round-robin
     healthchecks:
       active:
@@ -46,7 +48,7 @@ upstreams:
           tcp_failures: 2
           timeouts: 3
     targets:
-      - target: manage-revenue-ticket:8082
+      - target: manage-revenue-ticket:8082   # tên container BE (app/docker-compose.yml) : cổng
         weight: 100
       # Thêm instance thứ 2 khi scale: - target: manage-revenue-ticket-2:8082
 
@@ -55,31 +57,31 @@ services:
   - name: booking-service
     # host trỏ vào upstream name để Kong dùng load balancer
     host: booking-upstream
-    protocol: http
-    connect_timeout: 5000
-    write_timeout: 60000
-    read_timeout: 60000
+    protocol: http                  # Kong → BE dùng HTTP thường (HTTPS chỉ ở NGINX phía trước)
+    connect_timeout: 5000           # ms chờ mở kết nối tới BE
+    write_timeout: 60000            # ms chờ gửi request; 60s khớp proxy_send_timeout trong tls/nginx.conf
+    read_timeout: 60000             # ms chờ BE trả lời; 60s khớp proxy_read_timeout trong tls/nginx.conf
     routes:
       - name: booking-route
         paths:
-          - /api/booking
-        strip_path: false
-        preserve_host: false
+          - /api/booking            # mọi path bắt đầu bằng chuỗi này (kể cả /api/bookings…) → booking-service
+        strip_path: false           # giữ nguyên path khi chuyển tiếp: BE nhận /api/booking/...
+        preserve_host: false        # gửi Host của upstream, không giữ Host của client
         # Path cụ thể hơn (/api/booking) nên Kong tự route ưu tiên trước /api, không cần field priority
     plugins:
-      - name: rate-limiting
+      - name: rate-limiting         # giới hạn số request để chống spam
         config:
-          minute: 60
-          hour: 1000
-          policy: local
-          limit_by: ip
-      - name: correlation-id
+          minute: 60                # tối đa 60 request/phút
+          hour: 1000                # tối đa 1000 request/giờ
+          policy: local             # đếm trong bộ nhớ của Kong này (nhiều Kong → cần policy redis)
+          limit_by: ip              # đếm riêng theo IP client
+      - name: correlation-id        # gắn mã theo dõi cho mỗi request để dò log
         config:
-          header_name: X-Request-ID
-          generator: uuid#counter
-          echo_downstream: true
+          header_name: X-Request-ID # tên header chứa mã
+          generator: uuid#counter   # mã = UUID + bộ đếm
+          echo_downstream: true     # trả cả mã này về cho client trong response
 
-  - name: revenue-service
+  - name: revenue-service           # mọi API còn lại (/api/...) → manage-revenue-ticket
     host: revenue-upstream
     protocol: http
     connect_timeout: 5000
@@ -88,13 +90,13 @@ services:
     routes:
       - name: revenue-route
         paths:
-          - /api
-        strip_path: false
+          - /api                    # bắt mọi /api/... không khớp route dài hơn (/api/booking)
+        strip_path: false           # BE nhận nguyên /api/trip, /api/auth...
         preserve_host: false
     plugins:
       - name: rate-limiting
         config:
-          minute: 120
+          minute: 120               # rộng hơn booking: màn admin gọi nhiều API
           hour: 2000
           policy: local
           limit_by: ip
@@ -105,8 +107,8 @@ services:
           echo_downstream: true
 
 # ─── Global plugins ────────────────────────────────────────────────────────────
-plugins:
-  - name: request-size-limiting
+plugins:                            # áp cho MỌI route
+  - name: request-size-limiting     # chặn body quá lớn (trả 413)
     config:
-      allowed_payload_size: 8
+      allowed_payload_size: 8       # tối đa 8 MB mỗi request (đủ cho upload avatar)
       size_unit: megabytes
